@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Gesture Atom Disintegration</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+    body {
+        margin: 0;
+        overflow: hidden;
+        background: black;
+        font-family: Arial, sans-serif;
+        color: white;
+    }
+
+    video {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        width: 220px;
+        border-radius: 12px;
+        opacity: 0.8;
+        z-index: 10;
+        border: 2px solid #00e5ff;
+    }
+
+    canvas {
+        position: fixed;
+        top: 0;
+        left: 0;
+    }
+
+    .hint {
+        position: fixed;
+        top: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(0,0,0,0.6);
+        padding: 10px 20px;
+        border-radius: 20px;
+        font-size: 14px;
+        z-index: 10;
+        border: 1px solid #00e5ff;
+    }
+</style>
+</head>
+
+<body>
+
+<div class="hint">🖐 Xòe bàn tay để kích hoạt hiệu ứng phân rã</div>
+<video id="video" autoplay playsinline></video>
+<canvas id="canvas"></canvas>
+
+<!-- MediaPipe Hands -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+<script>
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let particles = [];
+let triggered = false;
+
+class Particle {
+    constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.vx = (Math.random() - 0.5) * 6;
+        this.vy = (Math.random() - 0.5) * 6;
+        this.life = 100;
+        this.size = Math.random() * 3 + 1;
+    }
+
+    update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.life--;
+    }
+
+    draw() {
+        ctx.fillStyle = `rgba(0,229,255,${this.life / 100})`;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+function createDisintegration() {
+    for (let i = 0; i < 600; i++) {
+        particles.push(
+            new Particle(
+                canvas.width / 2 + Math.random() * 50,
+                canvas.height / 2 + Math.random() * 50
+            )
+        );
+    }
+}
+
+function animate() {
+    ctx.fillStyle = "rgba(0,0,0,0.2)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    particles = particles.filter(p => p.life > 0);
+    particles.forEach(p => {
+        p.update();
+        p.draw();
+    });
+
+    requestAnimationFrame(animate);
+}
+
+animate();
+
+/* ==== HAND TRACKING ==== */
+const hands = new Hands({
+    locateFile: file =>
+        `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+});
+
+hands.setOptions({
+    maxNumHands: 1,
+    modelComplexity: 1,
+    minDetectionConfidence: 0.7,
+    minTrackingConfidence: 0.7
+});
+
+hands.onResults(results => {
+    if (!results.multiHandLandmarks) {
+        triggered = false;
+        return;
+    }
+
+    const landmarks = results.multiHandLandmarks[0];
+
+    // Đếm số ngón tay mở (đơn giản)
+    let openFingers = 0;
+    if (landmarks[8].y < landmarks[6].y) openFingers++;  // index
+    if (landmarks[12].y < landmarks[10].y) openFingers++; // middle
+    if (landmarks[16].y < landmarks[14].y) openFingers++; // ring
+    if (landmarks[20].y < landmarks[18].y) openFingers++; // pinky
+
+    // ngón cái
+    if (landmarks[4].x < landmarks[3].x) openFingers++;
+
+    if (openFingers >= 4 && !triggered) {
+        triggered = true;
+        createDisintegration();
+    }
+});
+
+const camera = new Camera(video, {
+    onFrame: async () => {
+        await hands.send({ image: video });
+    },
+    width: 640,
+    height: 480
+});
+
+camera.start();
+</script>
+
+</body>
+</html>
